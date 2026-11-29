@@ -17,6 +17,7 @@ chrono = "0.4"
 futures-util = "0.3"
 itertools = "0.13"
 object_store = { version = "0.13", features = ["aws", "cloud"] }
+openssl-sys = { version = "0.9", features = ["vendored"] }
 parquet = "59"
 rand = "0.9"
 strum = "0.27"
