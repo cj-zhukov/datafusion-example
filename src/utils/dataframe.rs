@@ -198,7 +198,7 @@ pub fn get_column_names(df: &DataFrame) -> Option<Vec<&str>> {
 /// ```
 pub async fn concat_arrays(df: DataFrame) -> Result<Vec<ArrayRef>, UtilsError> {
     let schema = df.schema().clone();
-    let batches = df.collect().await?;
+    let batches = collect_in_order(df).await?;
     let batches = batches.iter().collect::<Vec<_>>();
     let field_num = schema.fields().len();
     let mut arrays = Vec::with_capacity(field_num);
