@@ -214,6 +214,19 @@ pub async fn concat_arrays(df: DataFrame) -> Result<Vec<ArrayRef>, UtilsError> {
     Ok(arrays)
 }
 
+/// Executes `df` and returns its batches with the rows in a defined order.
+///
+/// A plan that runs on several partitions returns its batches in the order
+/// the partitions finish, which changes from run to run. Here the plan runs
+/// on one partition, and the partitions a source has of its own are read one
+/// after another.
+async fn collect_in_order(df: DataFrame) -> Result<Vec<RecordBatch>, DataFusionError> {
+    let (mut state, plan) = df.into_parts();
+    state.config_mut().options_mut().execution.target_partitions = 1;
+    let partitions = DataFrame::new(state, plan).collect_partitioned().await?;
+    Ok(partitions.into_iter().flatten().collect())
+}
+
 /// Concatenates batches together into a single RecordBatch
 ///
 /// # Examples
