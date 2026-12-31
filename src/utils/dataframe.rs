@@ -322,6 +322,7 @@ async fn collect_batches(dfs: Vec<DataFrame>) -> Result<Vec<RecordBatch>, DataFu
 }
 
 /// Create json like string column new_col from cols
+/// (from DataFusion 57 better use [`to_json`](https://datafusion.apache.org/user-guide/sql/scalar_functions.html#to-json))
 ///
 /// # Examples
 /// ```
