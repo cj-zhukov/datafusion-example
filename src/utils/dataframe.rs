@@ -892,6 +892,31 @@ mod tests {
     use datafusion::arrow::compute::concat_batches;
     use rstest::rstest;
 
+    /// Batches of `batch_rows` rows holding the ids `0..rows`.
+    fn id_batches(rows: i32, batch_rows: i32) -> Result<Vec<RecordBatch>> {
+        let schema = Arc::new(Schema::new(vec![Field::new("id", DataType::Int32, false)]));
+        (0..rows)
+            .step_by(batch_rows as usize)
+            .map(|start| {
+                let end = (start + batch_rows).min(rows);
+                let ids: ArrayRef = Arc::new(Int32Array::from_iter_values(start..end));
+                Ok(RecordBatch::try_new(Arc::clone(&schema), vec![ids])?)
+            })
+            .collect()
+    }
+
+    /// Adds `tag = 0..rows` to `df`, whose `id` column is expected to be `0..rows`
+    /// in that order, and returns how many rows got a tag that is not their id.
+    async fn mispaired_rows(ctx: &SessionContext, df: DataFrame, rows: i32) -> Result<usize> {
+        let tag: ArrayRef = Arc::new(Int32Array::from_iter_values(0..rows));
+        let res = add_column_to_df(ctx, df, tag, "tag").await?;
+        Ok(res.filter(col("id").not_eq(col("tag")))?.count().await?)
+    }
+
+    fn ctx_with_8_partitions() -> SessionContext {
+        SessionContext::new_with_config(SessionConfig::new().with_target_partitions(8))
+    }
+
     #[rstest]
     #[case(
         dataframe!("id" => [1, 2, 3],"name" => ["foo", "bar", "baz"],"data" => [42, 43, 44])?,
@@ -1036,6 +1061,42 @@ mod tests {
         let err_msg = result.unwrap_err().to_string();
         dbg!(err_msg.clone());
         assert!(err_msg.contains("DataFusionError"), "Empty DataFrame");
+        Ok(())
+    }
+
+    #[rstest]
+    #[case::at_batch_size(8_192, 1_024)]
+    #[case::one_row_above_batch_size(8_193, 1_024)]
+    #[case::many_batches(106_496, 8_192)]
+    #[case::one_large_batch(106_496, 106_496)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn test_add_column_to_df_keeps_row_order(
+        #[case] rows: i32,
+        #[case] batch_rows: i32,
+    ) -> Result<()> {
+        let ctx = ctx_with_8_partitions();
+        // The order of a multi-partition plan changes from run to run.
+        for _ in 0..10 {
+            let df = ctx
+                .read_batches(id_batches(rows, batch_rows)?)?
+                .filter(col("id").gt_eq(lit(0)))?;
+            assert_eq!(mispaired_rows(&ctx, df, rows).await?, 0);
+        }
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn test_add_columns_to_df_keeps_row_order() -> Result<()> {
+        let ctx = ctx_with_8_partitions();
+        for _ in 0..10 {
+            let df = ctx
+                .read_batches(id_batches(106_496, 8_192)?)?
+                .filter(col("id").gt_eq(lit(0)))?;
+            let tag: ArrayRef = Arc::new(Int32Array::from_iter_values(0..106_496));
+            let res = add_columns_to_df(&ctx, df, &[("tag", tag)]).await?;
+            let mispaired = res.filter(col("id").not_eq(col("tag")))?.count().await?;
+            assert_eq!(mispaired, 0);
+        }
         Ok(())
     }
 
