@@ -552,6 +552,14 @@ fn make_new_df(
 
 /// Add column to existing dataframe
 ///
+/// Values are paired with rows by position: element `i` of `data` goes to
+/// row `i` of `df`. Rows are taken in the order of the source (batches,
+/// then files), which `filter` and `select` keep. After a join or an
+/// aggregation the row order is not defined: sort `df` on a unique key
+/// before adding the column.
+///
+/// `df` is executed on a single partition to keep that order.
+///
 /// # Examples
 /// ```
 /// use std::sync::Arc;
@@ -611,6 +619,14 @@ pub async fn add_column_to_df(
 }
 
 /// Add columns to existing dataframe
+///
+/// Values are paired with rows by position: element `i` of each array goes
+/// to row `i` of `df`. Rows are taken in the order of the source (batches,
+/// then files), which `filter` and `select` keep. After a join or an
+/// aggregation the row order is not defined: sort `df` on a unique key
+/// before adding the columns.
+///
+/// `df` is executed on a single partition to keep that order.
 ///
 /// # Examples
 /// ```
