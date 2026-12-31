@@ -430,6 +430,11 @@ pub async fn df_cols_to_json(
 }
 
 /// Create nested struct column new_col from cols
+/// (better use [`named_struct`](https://docs.rs/datafusion/latest/datafusion/functions/core/expr_fn/fn.named_struct.html))
+///
+/// The columns in `cols` become the fields of `new_col`, in the given order,
+/// and are removed from the dataframe. `df` is executed, and the result is an
+/// in-memory dataframe.
 ///
 /// # Examples
 /// ```
@@ -442,44 +447,43 @@ pub async fn df_cols_to_json(
 /// # async fn main() -> Result<()> {
 /// let ctx = SessionContext::new();
 /// let cars = ExampleDataset::Cars;
-/// let df = cars.dataframe(&ctx).await?;
-/// let res = df_cols_to_struct(&ctx, df, &["car", "speed"], "new_col").await?.sort(vec![col("time").sort(true, true)])?;
+/// let df = cars
+///     .dataframe(&ctx)
+///     .await?
+///     .sort(vec![col("speed").sort(true, true)])?
+///     .limit(0, Some(3))?;
+/// let res = df_cols_to_struct(&ctx, df, &["car", "speed"], "new_col").await?;
 /// assert_batches_eq!(
-///  &[  
-///     "+---------------------+---------------------------+",
-///     "| time                | new_col                   |",
-///     "+---------------------+---------------------------+",
-///     "| 1996-04-12T12:05:03 | {car: red, speed: 20.0}   |",
-///     "| 1996-04-12T12:05:03 | {car: green, speed: 10.0} |",
-///     "| 1996-04-12T12:05:04 | {car: red, speed: 20.3}   |",
-///     "| 1996-04-12T12:05:04 | {car: green, speed: 10.3} |",
-///     "| 1996-04-12T12:05:05 | {car: red, speed: 21.4}   |",
-///     "| 1996-04-12T12:05:05 | {car: green, speed: 10.4} |",
-///     "| 1996-04-12T12:05:06 | {car: red, speed: 21.5}   |",
-///     "| 1996-04-12T12:05:06 | {car: green, speed: 10.5} |",
-///     "| 1996-04-12T12:05:07 | {car: red, speed: 19.0}   |",
-///     "| 1996-04-12T12:05:07 | {car: green, speed: 11.0} |",
-///     "| 1996-04-12T12:05:08 | {car: red, speed: 18.0}   |",
-///     "| 1996-04-12T12:05:08 | {car: green, speed: 12.0} |",
-///     "| 1996-04-12T12:05:09 | {car: red, speed: 17.0}   |",
-///     "| 1996-04-12T12:05:09 | {car: green, speed: 14.0} |",
-///     "| 1996-04-12T12:05:10 | {car: red, speed: 7.0}    |",
-///     "| 1996-04-12T12:05:10 | {car: green, speed: 15.0} |",
-///     "| 1996-04-12T12:05:11 | {car: red, speed: 7.1}    |",
-///     "| 1996-04-12T12:05:11 | {car: green, speed: 15.1} |",
-///     "| 1996-04-12T12:05:12 | {car: red, speed: 7.2}    |",
-///     "| 1996-04-12T12:05:12 | {car: green, speed: 15.2} |",
-///     "| 1996-04-12T12:05:13 | {car: red, speed: 3.0}    |",
-///     "| 1996-04-12T12:05:13 | {car: green, speed: 8.0}  |",
-///     "| 1996-04-12T12:05:14 | {car: red, speed: 1.0}    |",
-///     "| 1996-04-12T12:05:14 | {car: green, speed: 2.0}  |",
-///     "| 1996-04-12T12:05:15 | {car: red, speed: 0.0}    |",
-///     "+---------------------+---------------------------+",
-///  ],
-///    &res.collect().await?
-///  );
-/// // Can de done using 'struct' in query:
-/// // let res = ctx.sql("select time, struct(car as car, speed as speed) as new_col from cars").await?;
+///     &[
+///         "+---------------------+--------------------------+",
+///         "| time                | new_col                  |",
+///         "+---------------------+--------------------------+",
+///         "| 1996-04-12T12:05:15 | {car: red, speed: 0.0}   |",
+///         "| 1996-04-12T12:05:14 | {car: red, speed: 1.0}   |",
+///         "| 1996-04-12T12:05:14 | {car: green, speed: 2.0} |",
+///         "+---------------------+--------------------------+",
+///     ],
+///     &res.collect().await?
+/// );
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The same with DataFusion's own API, without executing the dataframe:
+/// ```
+/// # use color_eyre::Result;
+/// use datafusion::prelude::*;
+/// # use datafusion_example::utils::datasets::ExampleDataset;
+/// # #[tokio::main]
+/// # async fn main() -> Result<()> {
+/// # let ctx = SessionContext::new();
+/// # let df = ExampleDataset::Cars.dataframe(&ctx).await?;
+/// let res = df
+///     .with_column(
+///         "new_col",
+///         named_struct(vec![lit("car"), col("car"), lit("speed"), col("speed")]),
+///     )?
+///     .drop_columns(&["car", "speed"])?;
 /// # Ok(())
 /// # }
 /// ```
